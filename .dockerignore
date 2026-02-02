@@ -1,0 +1,28 @@
+# Docker
+.dockerignore
+Dockerfile
+deploy.sh
+
+# Git
+.git
+.gitignore
+
+# Node
+node_modules
+npm-debug.log
+
+# Python
+__pycache__
+*.pyc
+*.pyo
+*.pyd
+.Python
+env
+venv
+
+# IDEs
+.idea
+.vscode
+
+# OS
+.DS_Store
