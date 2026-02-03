@@ -7,7 +7,7 @@ import Integrations from './pages/Integrations';
 import Settings from './pages/Settings';
 import './App.css';
 
-const API_URL = 'http://localhost:8000/api';
+const API_URL = import.meta.env.PROD ? '/api' : 'http://localhost:8000/api';
 
 interface Message {
   role: 'user' | 'assistant';

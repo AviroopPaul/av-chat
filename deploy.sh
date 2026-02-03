@@ -1,31 +1,50 @@
 #!/bin/bash
-
-# Exit immediately if a command exits with a non-zero status.
 set -e
 
-# Replace with your GCP Project ID
-PROJECT_ID="YOUR_GCP_PROJECT_ID"
-SERVICE_NAME="personal-chat-assistant"
-REGION="us-central1" # Or your preferred region
+# Deploy personal-chat-assistant to Cloud Run.
+# ADK Cloud Run docs: https://google.github.io/adk-docs/deploy/cloud-run/
+# API key (AI Studio): create secret GEMINI_API_KEY, set GOOGLE_GENAI_USE_VERTEXAI=false.
+# Vertex AI: set GOOGLE_GENAI_USE_VERTEXAI=true + GOOGLE_CLOUD_PROJECT + GOOGLE_CLOUD_LOCATION.
 
-# Check if project ID is set
-if [ "$PROJECT_ID" == "YOUR_GCP_PROJECT_ID" ]; then
-    echo "Please replace YOUR_GCP_PROJECT_ID with your actual GCP Project ID in deploy.sh"
-    exit 1
+PROJECT_ID="${PROJECT_ID:-$(gcloud config get-value project 2>/dev/null)}"
+SERVICE_NAME="${SERVICE_NAME:-personal-chat-assistant}"
+REGION="${REGION:-us-central1}"
+USE_API_KEY="${USE_API_KEY:-true}"
+
+if [[ -z "$PROJECT_ID" ]]; then
+  echo "Error: PROJECT_ID not set. Set it or run: gcloud config set project YOUR_PROJECT_ID"
+  exit 1
 fi
 
-# Enable required services
-gcloud services enable run.googleapis.com
-gcloud services enable cloudbuild.googleapis.com
+echo "Deploying $SERVICE_NAME (project=$PROJECT_ID, region=$REGION)"
+if [[ "$USE_API_KEY" == "true" ]]; then
+  echo "Using API key (GEMINI_API_KEY from Secret Manager). Set USE_API_KEY=false for Vertex AI."
+fi
+echo ""
 
-# Build the docker image using Google Cloud Build
-gcloud builds submit --tag "gcr.io/${PROJECT_ID}/${SERVICE_NAME}" .
+gcloud services enable run.googleapis.com cloudbuild.googleapis.com --project="$PROJECT_ID" 2>/dev/null || true
 
-# Deploy the image to Google Cloud Run
-gcloud run deploy "${SERVICE_NAME}" \
-  --image "gcr.io/${PROJECT_ID}/${SERVICE_NAME}" \
-  --platform "managed" \
-  --region "${REGION}" \
-  --allow-unauthenticated
+if [[ "$USE_API_KEY" == "true" ]]; then
+  # API key mode: GOOGLE_GENAI_USE_VERTEXAI=false + GEMINI_API_KEY from Secret Manager
+  gcloud run deploy "$SERVICE_NAME" \
+    --source . \
+    --region "$REGION" \
+    --project "$PROJECT_ID" \
+    --allow-unauthenticated \
+    --port 8080 \
+    --set-env-vars="GOOGLE_GENAI_USE_VERTEXAI=false,GOOGLE_CLOUD_PROJECT=${PROJECT_ID},GOOGLE_CLOUD_LOCATION=${REGION}" \
+    --set-secrets="GOOGLE_API_KEY=GEMINI_API_KEY:latest"
+else
+  # Vertex AI mode (ADC, no API key)
+  gcloud run deploy "$SERVICE_NAME" \
+    --source . \
+    --region "$REGION" \
+    --project "$PROJECT_ID" \
+    --allow-unauthenticated \
+    --port 8080 \
+    --set-env-vars="GOOGLE_GENAI_USE_VERTEXAI=true,GOOGLE_CLOUD_PROJECT=${PROJECT_ID},GOOGLE_CLOUD_LOCATION=${REGION}"
+fi
 
-echo "Deployment successful. Your service is available at the URL provided above."
+echo ""
+echo "Deployment complete. Service URL:"
+gcloud run services describe "$SERVICE_NAME" --region "$REGION" --project "$PROJECT_ID" --format='value(status.url)'

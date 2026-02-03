@@ -8,7 +8,7 @@ import {
 } from 'react-icons/hi2';
 import './Chat.css';
 
-const API_URL = 'http://localhost:8000/api';
+const API_URL = import.meta.env.PROD ? '/api' : 'http://localhost:8000/api';
 
 interface Message {
   role: 'user' | 'assistant';

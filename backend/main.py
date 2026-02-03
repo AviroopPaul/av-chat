@@ -1,10 +1,22 @@
+from pathlib import Path
+import os
+
+# ADK/Gemini auth: set before ADK/genai create Client (see ADK deploy/cloud-run docs).
+# API key (AI Studio): use GOOGLE_API_KEY and GOOGLE_GENAI_USE_VERTEXAI=false.
+# Vertex AI: use GOOGLE_GENAI_USE_VERTEXAI=true + GOOGLE_CLOUD_PROJECT + GOOGLE_CLOUD_LOCATION.
+_api_key = os.environ.get("GOOGLE_API_KEY") or os.environ.get("GEMINI_API_KEY")
+if _api_key:
+    os.environ["GOOGLE_API_KEY"] = _api_key.strip()
+    os.environ["GOOGLE_GENAI_USE_VERTEXAI"] = "false"
+elif os.environ.get("GOOGLE_GENAI_USE_VERTEXAI", "").strip().upper() in ("TRUE", "1"):
+    os.environ["GOOGLE_GENAI_USE_VERTEXAI"] = "true"
+
 from fastapi import FastAPI, HTTPException
 from fastapi.middleware.cors import CORSMiddleware
-from fastapi.responses import JSONResponse
+from fastapi.responses import JSONResponse, FileResponse
 from dotenv import load_dotenv
 from typing import List, Optional
 import json
-import os
 import traceback
 import asyncio
 
@@ -122,3 +134,22 @@ def get_integrations():
 def configure_gmail(credentials: GmailCredentials):
     database.save_gmail_credentials(credentials)
     return {"status": "ok"}
+
+# Serve frontend static files when built (e.g. in Docker / Cloud Run)
+_STATIC_DIR = Path(__file__).resolve().parent.parent / "frontend" / "dist"
+if _STATIC_DIR.exists():
+    _STATIC_DIR_RESOLVED = _STATIC_DIR.resolve()
+
+    @app.get("/{full_path:path}")
+    def serve_spa(full_path: str):
+        if full_path.startswith("api/"):
+            raise HTTPException(status_code=404, detail="Not found")
+        file_path = (_STATIC_DIR / full_path).resolve()
+        if not str(file_path).startswith(str(_STATIC_DIR_RESOLVED)):
+            raise HTTPException(status_code=404, detail="Not found")
+        if file_path.is_file():
+            return FileResponse(file_path)
+        index_path = _STATIC_DIR / "index.html"
+        if index_path.exists():
+            return FileResponse(index_path)
+        raise HTTPException(status_code=404, detail="Not found")

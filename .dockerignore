@@ -7,8 +7,9 @@ deploy.sh
 .git
 .gitignore
 
-# Node
+# Node (avoid overwriting container node_modules; exclude from context)
 node_modules
+frontend/node_modules
 npm-debug.log
 
 # Python
